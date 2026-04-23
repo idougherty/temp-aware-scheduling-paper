@@ -1,0 +1,61 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\HyField@AuxAddToFields[1]{}
+\providecommand\HyField@AuxAddToCoFields[2]{}
+\citation{dark-silicon}
+\citation{10c-rule}
+\citation{cooling-spending}
+\@writefile{toc}{\contentsline {section}{\numberline {1}Introduction}{1}{section.1}\protected@file@percent }
+\citation{10c-rule}
+\citation{intel-pcu}
+\citation{arm-ppu-psca}
+\@writefile{toc}{\contentsline {section}{\numberline {2}Background}{2}{section.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.1}Power Management}{2}{subsection.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Power Control Units}{2}{section*.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{CPU Governors}{2}{section*.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3}Thermal Model}{2}{section.3}\protected@file@percent }
+\newlabel{section-thermal}{{3}{2}{Thermal Model}{section.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Model Formulation}{2}{subsection.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Thermal Model Parameters}{2}{section*.3}\protected@file@percent }
+\citation{fundamentals-heat-transfer}
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces A sample benchmark used for calibrating the thermal model. Shaded regions denote an active task consuming 8 CPU cores. When load appears on the system, $T_{cpu}$ rises quickly at first, then slowly as $T_{sink}$ starts to rise. The inverse pattern is evident when the system becomes idle and begins to cool.}}{3}{figure.caption.6}\protected@file@percent }
+\providecommand*\caption@xref[2]{\@setref\relax\@undefined{#1}}
+\newlabel{fig:thermal-prediction}{{1}{3}{A sample benchmark used for calibrating the thermal model. Shaded regions denote an active task consuming 8 CPU cores. When load appears on the system, $T_{cpu}$ rises quickly at first, then slowly as $T_{sink}$ starts to rise. The inverse pattern is evident when the system becomes idle and begins to cool}{figure.caption.6}{}}
+\@writefile{toc}{\contentsline {paragraph}{Single-Node Thermal Model}{3}{section*.4}\protected@file@percent }
+\newlabel{lumped-capacitance-1}{{1}{3}{Single-Node Thermal Model}{equation.1}{}}
+\newlabel{lumped-capacitance-2}{{2}{3}{Single-Node Thermal Model}{equation.2}{}}
+\@writefile{toc}{\contentsline {paragraph}{Two-Node Thermal Model}{3}{figure.caption.6}\protected@file@percent }
+\newlabel{two-node-ode-cpu}{{3}{3}{Two-Node Thermal Model}{equation.3}{}}
+\newlabel{two-node-ode-sink}{{4}{3}{Two-Node Thermal Model}{equation.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Parameter Calibration}{3}{subsection.3.2}\protected@file@percent }
+\citation{intel-pcu}
+\citation{orangepi5-power-draw}
+\@writefile{toc}{\contentsline {paragraph}{Hardware Thermal Constants}{4}{section*.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Runtime Parameters}{4}{section*.8}\protected@file@percent }
+\newlabel{q-cpu}{{5}{4}{Runtime Parameters}{equation.5}{}}
+\newlabel{steady-state}{{6}{4}{Runtime Parameters}{equation.6}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {4}Temperature Aware Scheduling}{4}{section.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.1}Task Power Consumption}{4}{subsection.4.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Workloads used for power and performance testing.}}{5}{table.caption.9}\protected@file@percent }
+\newlabel{tab:bench-table}{{1}{5}{Workloads used for power and performance testing}{table.caption.9}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces The thermal power of each workload as frequency changes. \texttt  {clpeak} and \texttt  {rknn\_benchmark} are GPU and NPU workloads, respectively, reflected in the separate frequency domain and high power draw.}}{5}{figure.caption.10}\protected@file@percent }
+\newlabel{fig:freq-power}{{2}{5}{The thermal power of each workload as frequency changes. \texttt {clpeak} and \texttt {rknn\_benchmark} are GPU and NPU workloads, respectively, reflected in the separate frequency domain and high power draw}{figure.caption.10}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces The 99th percentile latency slowdown as frequency changes. Slowdown is computed relative to performance at the maximum frequency 2.30GHz. DRAM heavy workloads experience significantly less slowdown than CPU compute and cache heavy workloads at low frequencies.}}{5}{figure.caption.11}\protected@file@percent }
+\newlabel{fig:freq-slowdown}{{3}{5}{The 99th percentile latency slowdown as frequency changes. Slowdown is computed relative to performance at the maximum frequency 2.30GHz. DRAM heavy workloads experience significantly less slowdown than CPU compute and cache heavy workloads at low frequencies}{figure.caption.11}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2}Race to Sleep vs Intermittent Sleep}{5}{subsection.4.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces All tasks are scheduled as soon as space is available on the core (EDF-style). Bursts of executions cause large temperature swings, but the long cooling periods bring down average temperature.\footnotemark [1]}}{6}{figure.caption.12}\protected@file@percent }
+\newlabel{fig:sched-burst}{{4}{6}{All tasks are scheduled as soon as space is available on the core (EDF-style). Bursts of executions cause large temperature swings, but the long cooling periods bring down average temperature.\protect \footnotemark [1]}{figure.caption.12}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.3}Optimizing For Temperature}{6}{subsection.4.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Idle time is dispersed between task executions, reducing peak temperature at the expense of a higher average temperature.\footnotemark [1]}}{6}{figure.caption.13}\protected@file@percent }
+\newlabel{fig:sched-spaced}{{5}{6}{Idle time is dispersed between task executions, reducing peak temperature at the expense of a higher average temperature.\protect \footnotemark [1]}{figure.caption.13}{}}
+\bibstyle{plain}
+\bibdata{references}
+\bibcite{arm-ppu-psca}{1}
+\bibcite{orangepi5-power-draw}{2}
+\bibcite{dark-silicon}{3}
+\bibcite{cooling-spending}{4}
+\bibcite{fundamentals-heat-transfer}{5}
+\bibcite{intel-pcu}{6}
+\bibcite{10c-rule}{7}
+\@writefile{toc}{\contentsline {section}{\numberline {5}Conclusion}{7}{section.5}\protected@file@percent }
+\gdef \@abspage@last{7}

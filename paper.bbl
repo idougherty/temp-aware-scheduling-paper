@@ -1,0 +1,60 @@
+\begin{thebibliography}{1}
+
+\bibitem{arm-ppu-psca}
+{Arm Limited}.
+\newblock {\em {Arm} {C1-DSU} {DynamIQ} Shared Unit Technical Reference Manual:
+  The Power Policy Unit}.
+\newblock Arm Limited, 2023.
+\newblock Version 0003.
+  \url{https://developer.arm.com/documentation/107804/0003/Power-and-reset-control-with-Power-Policy-Units/The-Power-Policy-Unit}.
+  Accessed: 2026-04-22.
+
+\bibitem{orangepi5-power-draw}
+{Elecrow}.
+\newblock Everything you should know about {Orange Pi 5}.
+\newblock
+  \url{https://www.elecrow.com/blog/everything-you-should-know-about-orange-pi-5.html},
+  October 2023.
+\newblock Accessed: 2026-04-22.
+
+\bibitem{dark-silicon}
+Hadi Esmaeilzadeh, Emily Blem, Renee St.~Amant, Karthikeyan Sankaralingam, and
+  Doug Burger.
+\newblock Dark silicon and the end of multicore scaling.
+\newblock In {\em Proceedings of the 38th Annual International Symposium on
+  Computer Architecture}, ISCA '11, page 365–376, New York, NY, USA, 2011.
+  Association for Computing Machinery.
+
+\bibitem{cooling-spending}
+{Grand View Research}.
+\newblock Data center cooling market size, share \& trends analysis report by
+  component (solution, services), by type (raised floors, non-raised floors),
+  by containment, by structure, by application (telecom, it, retail,
+  healthcare, bfsi, energy), by region, and segment forecasts, 2026--2033.
+\newblock Technical Report 978-1-68038-652-3, Grand View Research, 2026.
+\newblock Market forecast period: 2026--2033.
+
+\bibitem{fundamentals-heat-transfer}
+Frank~P. Incropera, David~P. DeWitt, Theodore~L. Bergman, and Adrienne~S.
+  Lavine.
+\newblock {\em Fundamentals of Heat and Mass Transfer}.
+\newblock John Wiley \& Sons, New York, 6th edition, 2007.
+\newblock Section 5.1: The Lumped Capacitance Method.
+
+\bibitem{intel-pcu}
+{Intel Corporation}.
+\newblock {\em {4th Gen Intel\textsuperscript{\textregistered}
+  Xeon\textsuperscript{\textregistered} Processor Scalable Family, Codename
+  Sapphire Rapids: Power Controller Unit ({PCU}) Functional Description}}.
+\newblock Intel Corporation, 2024.
+\newblock Revision 1.0.
+  \url{https://edc.intel.com/content/www/us/en/design/products-and-solutions/processors-and-chipsets/eagle-stream/sapphire-rapids-datasheet-vol-one/power-controller-unit-pcu-functional-description/}.
+  Accessed: 2026-04-22.
+
+\bibitem{10c-rule}
+{Texas Instruments}.
+\newblock Calculating useful lifetimes of embedded processors.
+\newblock Application Report SPRABX4B, Texas Instruments, March 2020.
+\newblock Rev. B.
+
+\end{thebibliography}

@@ -1,0 +1,13 @@
++ abstract final sentence good
++ overly literal physicist
++ joe buys my hatred of throttling
+
+issue of heat in computing is ubiquitous. environmnental impact of cooling -> better motivation
+
+more references for my claims
+
+we present an exploration of an alternate perspective -> we take a different approach. make this more direct
+
+add scope (domain) to intro, embedded systems
+
+electromigration. dennard scaling.

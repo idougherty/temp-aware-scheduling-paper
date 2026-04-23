@@ -1,0 +1,439 @@
+\documentclass[letterpaper,twocolumn,10pt]{article}
+\usepackage{usenix2019_v3}
+
+\setlength {\marginparwidth }{2cm}
+\usepackage{todonotes}
+% to be able to draw some self-contained figs
+\usepackage{tikz}
+\usepackage{amsmath}
+\usepackage{textcomp}
+\usepackage{newtxtext}
+\usepackage{graphicx, caption}
+\usepackage{multirow}
+\usepackage{stfloats, float, placeins}
+\usepackage{afterpage}
+
+\newcommand{\iantodo}[1]{\todo[color=green!40]{#1}}
+
+\raggedbottom{}
+
+\renewcommand{\dbltopfraction}{0.9}    % maximum fraction of page occupied by double column floats
+\renewcommand{\textfraction}{0.07}     % minimum fraction of page that MUST be text
+% Parameters for float pages (pages with no text)
+\renewcommand{\dblfloatpagefraction}{0.9} % float page must be at least this full
+
+%-------------------------------------------------------------------------------
+\begin{document}
+%-------------------------------------------------------------------------------
+
+%don't want date printed
+\date{}
+
+% make title bold and 14 pt font (Latex default is non-bold, 16 pt)
+\title{\Large \bf Temperature Aware Scheduling}
+
+%for single author (just remove % characters)
+\author{
+{\rm Ian Dougherty}\\
+University of British Columbia
+}
+
+\maketitle
+
+%-------------------------------------------------------------------------------
+\begin{abstract}
+%-------------------------------------------------------------------------------
+Processors cease to function at high temperatures.
+Rates of electromigration increase, causing direct degradation of the silicon chip itself.
+For this reason, chip manufacturers and kernel developers have developed mechanisms at multiple layers in the stack to prevent excessive system heat.
+Embedded digitial thermal sensors (DTSs) on the chip die monitor temperatures at multiple locations, informing power control systems at the hardware level and the OS level.
+Despite these efforts, existing thermal management policies are relegated to simple emergency brake mechanisms – throttling power to the chip as a reactionary effort to prevent system damage.
+We argue in favor of a proactive approach, that with full context of the system and the power of task scheduling, the operating system has final authority over heat generation on-chip.
+We present a thermal model that can predict both the temperature of the chip and the heatsink given a task schedule table.
+Using these insights, we propose a temperature-aware scheduling policy that harnesses slack in the system to mitigate thermal stresses.
+
+\end{abstract}
+
+%-------------------------------------------------------------------------------
+\section{Introduction}
+%-------------------------------------------------------------------------------
+
+% TODO: figure showing bad schedule, and resulting temperature vs our better schedule with good temperature
+% TODO: address writing group feedback
+% + abstract final sentence good
+% + overly literal physicist
+% + joe buys my hatred of throttling
+%
+% issue of heat in computing is ubiquitous. environmnental impact of cooling -> better motivation
+%
+% more references for my claims
+%
+% we present an exploration of an alternate perspective -> we take a different approach. make this more direct
+%
+% add scope (domain) to intro, embedded systems
+%
+% context for electromigration. dennard scaling.
+
+From the perspective of an overly literal physicist, computing can simply be seen as a transformation from electrical energy to thermal energy --- with the caveat that useful byproducts may lie in memory units near the heat generator.
+For those that actually care about the end results within the memory units, this heat generation can be quite the nuisance.
+
+Unfortunately, newer generations of processors are destined to only get hotter.
+The end of Dennard scaling has triggered a broad shift in computing; smaller transistors no longer bring faster switching for free.
+Now as more transistors are packed onto a silicon die, we must contend with the undesirable consequence of concentrating more power into our chips~\cite{dark-silicon}.
+This power density brings heat, causing processors to run hotter than ever.
+% Allowing chips to run hot isn't an option either, high temperatures can significantly damage processors and reduce their operational lifespan.
+High temperatures increase rates of electromigration on semiconductors, gradually degrading the structure on chip, causing faults in processors.
+The 10\textdegree C Rule of electronics reliability states that for every 10 degree increase in operating temperature, the lifespan of the chip is halved~\cite{10c-rule}.
+% \begin{itemize}
+%     \item heat hurts computers, both in instantaneous hotspots, but also in sustained operating stress
+%     \item hotspots are extreme enough they can melt the chip itself if left unchecked
+% \end{itemize}
+
+The issue of heat in computing is ubiquitous.
+Datacenters are in many ways functionally designed around cooling, whether it be industrial scale air conditioning, server arrangements into hot-cold aisles, or extensive piping to enable water cooling.
+The most prevalent metrics for datacenter efficiency, like PUE (Power Usage Effectiveness), are fundamentally crafted to measure the power overhead of cooling systems relative to server operation.
+These infrastructural costs add up; reports estimate that global cloud provider spending on cooling exceeds 26 billion dollars a year~\cite{cooling-spending}.
+
+Heat is also a fundamental design concern at the edge, whether it be in consumer electronics or IoT devices.
+Devices that make close physical contact with consumers face stringent temperature requirements, as heat generated can become a direct health risk to users.
+Furthermore, the tightly integrated form factors of phones and laptops inhibit the draw of power away from the CPU die, making cooling challenging.
+Even when load on the system is low, external environmental conditions that elevate baseline temperatures can reduce operating headroom for the system.
+
+Despite the multifaceted risks of high temperatures, most systems take a very basic approach to thermal management.
+Existing heat mitigation techniques simply choke power to the chip when a preconfigured thermal threshold is breached.
+The practice of stepping down processor voltage to reduce power draw at the cost of throttling clock speed is known as Dynamic Voltage and Frequency Scaling (DVFS).
+On-chip power control units can invoke DVFS throttling at the hardware level as a last resort to mitigate chip damage from beneath the operating system.
+DVFS capabilities are also exposed to the OS to drive more nuanced power control decisions; however, we note that this mechanism is not used by any major operating system to mitigate heat generation.
+Instead, existing policies use these tools as a means to balance energy consumption against system performance, again resorting to last minute throttling as a reactionary approach to handle rising temperatures.
+
+% Throttling is not enough
+In a world where thermal demands on processors continue to grow, throttling remains ineffective as the sole thermal management technique in the system.
+For one, throttling provides no off-ramp for thermal stresses.
+If the chip exceeds safe operating temperatures, throttling only ensures that the system sustains max temperature over the course of the thermal stress.
+These sustained stresses can still degrade the lifespan of chips~\cite{10c-rule}.
+In addition, throttling reduces processor performance.
+In a deployment where timeliness is critical, chip throttling can cause missed deadlines and reduce system responsiveness.
+
+We present an exploration of an alternate perspective, one where the scheduler plans for thermal stresses in advance, steering the system away from reactionary throttling before it is even needed.
+This approach is inspired by our so-called overly literal physicist; we demonstrate that chip temperatures can be effectively predicted as a function of task load on the CPU and the system's cooling capabilities.
+We draw insights from this thermal model to guide scheduling decisions, showing that through deliberate task placement, a temperature-aware scheduler can reduce both peak and average operating temperatures.
+
+This paper makes the following contributions:
+
+\begin{itemize}
+    \item A thermal model for predicting chip temperature from on a given workload schedule, with physically grounded parameters and a robust calibration methodology.
+    \item An exploration of temperature aware scheduling strategies, demonstrating the importance of heat sink temperatures in managing thermal stresses.
+    \item Empirical evaluations on an embedded SoC using benchmarks from the real-time scheduling community.
+\end{itemize}
+
+%-------------------------------------------------------------------------------
+\section{Background}
+%-------------------------------------------------------------------------------
+
+\subsection{Power Management}
+
+The management of power in modern chips is orchestrated between multiple system levels and involves multiple independent control loops.
+
+\paragraph{Power Control Units}
+All major chip architectures enforce thermal management at the hardware level through on-chip control units.
+The details are architecture specific: Intel uses Power Control Units~\cite{intel-pcu}, ARM uses Power Policy Units~\cite{arm-ppu-psca}, for simplicity, we refer to these control units as Power Control Units (PCUs).
+PCUs manage sensor data, clock frequencies, and idle states for the chip's processors.
+Thermal data is collected by on-chip Digital Thermal Sensors (DTSs), which can read temperature measurements at a high frequency, driving the control loop.
+Power regulation of each processor is performed by setting their clock frequencies and idle states (also referred to as P-states and C-states, respectively).
+Clock frequency can be tuned to draw less input voltage, while idle states directly gate power to the units within the core to conserve power when idle.
+
+PCUs themselves are designed to only step in when the chip approaches dangerous temperatures, reducing clock frequency as a last ditch effort to mitigate chip damage.
+More nuanced decisions of managing chip power are delegated to the OS through clock and idle state governance.
+
+% Dynamic Voltage and Frequency Scaling
+
+\paragraph{CPU Governors}
+
+The operating system executes control over system power through Advanced Configuration and Power Interface (ACPI), an open industry standard that bridges vendor firmware and arbitrary operating systems.
+In Linux, DVFS policies can be selected through the configuration of a CPU governor.
+Existing policies include: \texttt{performance} which always selects the highest available frequency; \texttt{powersave} which always selects the lowest frequency; and \texttt{schedutil} which adjusts clock speed based on processor utilization.
+There are a few more policies, but in practice they all are designed to ramp up to peak clock speed in response to system load without any moderating features in response to system temperature.
+
+%-------------------------------------------------------------------------------
+\section{Thermal Model}
+%-------------------------------------------------------------------------------
+\label{section-thermal}
+
+We present a thermal model that is capable of predicting chip temperature given a task schedule.
+We use a two-node ODE that models the heat transfer between a CPU die that acts as a thermal power source and a heatsink that dissipates thermal energy into ambient surroundings.
+
+\subsection{Model Formulation}
+
+First, we will define the heat transfer equation for a single node, defining the relevant parameters for our model. Then we will extend this system to two nodes, defining how heat flows into one node, transfers to the second, and finally escapes the system via radiation.
+
+\paragraph{Thermal Model Parameters}
+As a brief introduction to modeling heat transfer, we will define a number of parameters used in this section.
+
+\begin{description}
+    \item[Q (W):] Thermal power, the rate of thermal energy transfer. A positive value indicates heat generation, while a negative value indicates cooling power.
+    \item[C (J/\textdegree{}C):] Thermal mass, the body's ability to store heat. Measured as the amount of energy required to effect a 1\textdegree{}C change in temperature.
+    \item[R (\textdegree{}C/W):] Thermal resistance, a thermal interface's opposition to the flow of heat.
+\end{description}
+
+There is a duality between thermal power $Q$ and electrical power $P$, both are measured in Watts and have similar mathematical structures.
+Under this comparison, thermal mass is analogous to electrical capacitance, thermal resistance mirrors electrical resistance, and temperature reflects voltage.
+
+% Ohm's Law V = IR
+% Fourier's Law of Heat Conduction Q = -k dT
+% TODO: $P = IV \sim Q = C \Delta T$
+
+\paragraph{Single-Node Thermal Model}
+ 
+For a single node generating heat and dissipating that energy into its surroundings, we can use the lumped capacitance equation~\ref{lumped-capacitance-1}, which simply assumes a constant temperature through the node's body~\cite{fundamentals-heat-transfer}.
+Using an input power $Q_{in}$, an output power $Q_{out}$, and a thermal mass $C$, we arrive at the following:
+
+\begin{equation}
+    \label{lumped-capacitance-1}
+    \frac{dT}{dt} = \frac{Q_{in} - Q_{out}}{C}
+\end{equation}
+
+This system intuitively defines the body's change in temperature over time as a function of the net power in the system mediated by the body's thermal mass.
+The cooling power of the mass is determined by the difference between the body's temperature $T_{mass}$ and the ambient temperature $T_{amb}$, as well as the thermal resistance of the cooling interface $R$.
+Including this in our model gives us the complete single-node model:
+
+\begin{equation}
+    \label{lumped-capacitance-2}
+    C \frac{dT}{dt} = Q_{in} - \frac{T_{mass}-T_{amb}}{R}
+\end{equation}
+
+The state of this system is solely the mass's temperature $T_{mass}$~(\textdegree{}C), all other parameters are derived from the mass's environment.
+At this point, we could fit the model's parameters to heating traces from a target platform, with the thermal mass modeling the CPU die and the cooling interface represented as a fixed temperature heatsink.
+We find that the single-node thermal system fails to capture the observed long tails present in both heating and cooling, see Figure~\ref{fig:thermal-prediction}.
+When load on the system changes, we observe a two phase pattern: an initial rapid change in temperature, followed by a long period of incremental change.
+These observations point towards the heatsink as a critical factor in system temperature.
+% TODO: figure of heating-cooling trace, and single node ODE vs two node
+
+\paragraph{Two-Node Thermal Model}
+
+\begin{figure*}[t!]
+    \centering
+    \includegraphics[width=0.9\textwidth]{./thermal-model-prediction.png}
+    \caption{A sample benchmark used for calibrating the thermal model. Shaded regions denote an active task consuming 8 CPU cores. When load appears on the system, $T_{cpu}$ rises quickly at first, then slowly as $T_{sink}$ starts to rise. The inverse pattern is evident when the system becomes idle and begins to cool.}
+    \label{fig:thermal-prediction}
+\end{figure*}
+
+To capture the dynamics of both the CPU die and the heatsink, we can extend our model to a two node system.
+We model two thermal bodies: $\{cpu,~sink\}$, connected in series by a thermal interface: $coupling$.
+Using the lumped capacitance equation again, this time modelling the change in temperature over both thermal bodies, we get the following:
+
+\begin{align}
+    \label{two-node-ode-cpu}
+    C_{cpu} \frac{dT_{cpu}}{dt} &= Q_{cpu}(t) - \frac{T_{cpu}-T_{sink}}{R_{coupling}} \\[2ex]
+    \label{two-node-ode-sink}
+    C_{sink} \frac{dT_{sink}}{dt} &= \frac{T_{cpu}-T_{sink}}{R_{coupling}} - \frac{T_{sink}-T_{amb}}{R_{amb}}
+\end{align}
+
+We can follow the flow of thermal energy through the system by breaking down the terms on the right-hand side of equations \ref{two-node-ode-cpu} and \ref{two-node-ode-sink}.
+Power is generated on the CPU through the runtime dependent $Q_{cpu}(t)$ function, which the accumulates total power draw of actively running tasks.
+The cooling power of the CPU die is now determined relative to the temperature of the heatsink and the thermal resistance of the coupling.
+This expression is repeated in equation~\ref{two-node-ode-sink}, representing the input power of the heatsink.
+Finally, thermal energy dissipates into the environment through the ambient thermal interface defined by the ambient temperature $T_{amb}$ and thermal resistance $R_{amb}$.
+
+The state of this system is captured by the temperature variables $T_{cpu}$ and $T_{sink}$.
+An interesting result of this model is that heatsink temperature is now exposed at runtime, even though traditional systems do not place any thermal sensors on the heatsink.
+
+% TODO: how can we make this more accurate? (model numa nodes, more thermal masses, ambient air temp, test on different cooling methodologies)
+
+\subsection{Parameter Calibration}
+
+There are four platform dependent constants that must be calibrated: $C_{cpu}$, $C_{sink}$, $R_{coupling}$ and $R_{amb}$.
+In addition, the model takes $Q_{cpu}(t)$ and $T_{amb}$ as runtime parameters.
+We demonstrate a calibration strategy that can be performed once to derive the platform constants and an architecture independent methodology to back out task power data.
+
+\paragraph{Hardware Thermal Constants}
+
+At a high level, to fit the parameters of our thermal model, we make many parameter guesses, run a simulation for a set of schedule benchmarks, and compute the error against empirical results.
+We use the dual annealing global optimization method to fit our two-node ODE system; it is a stochastic algorithm that explores many possible solutions while avoiding local minima.
+The solver chooses parameter values, which are then piped into the simulator to predict relative temperature across multiple representative schedules.
+The schedules are designed to capture both the bursty behaviour of the chip temperature, and the slow moving behaviour from the heatsink.
+Fitting all of the parameters at once prevents false steps in the calibration process, where errors in fitting one parameter propogate into subsequent steps.
+%However, a limitation does arise when using global optimization a simplified model where .
+Once the hardware constants (thermal resistances and thermal masses) are calibrated, they are fixed to the underlying hardware and do not need to be redefined.
+
+\paragraph{Runtime Parameters}
+
+In addition, the thermal model takes $Q_{cpu}(t)$ and $T_{amb}$ as runtime parameters.
+The ambient temperature is easy to measure, it is just the air temperature of the room around the processor.
+The runtime power, however, is more difficult to define.
+Power data is available on some processor architectures; for example, Intel exposes power data through the RAPL (Runtime Average Power Limits) interfaces~\cite{intel-pcu}.
+The electrical power of the chip is directly transformed into thermal power, so power readings can be directly used for determining each core's thermal power generation.
+We however use an ARM chip for evaluation, so we demonstrate an architecture independent method to derive thermal power of tasks.
+
+Upon initial inspection, we find that the thermal steady state of chip while idle (33\textdegree{}C) is far above the ambient room temperature (22\textdegree{}C).
+This motivates separating the chip's baseline power consumption from the task dependent power draw:
+
+\begin{equation}
+    \label{q-cpu}
+    Q_{cpu} = \sum_{i \in tasks}Q_i +  Q_{baseline}
+\end{equation}
+
+To derive both the baseline power draw $Q_{baseline}$ and task dependent power draw $Q_i$, we can use the steady state temperature of the chip and the hardware's thermal constants to back out power values.
+The steady state temperature is the equilibrium between the input thermal power and the cooling rates through the CPU-heatsink-ambient thermal interfaces.
+At the steady state equilibrium, the rate of temperature change of both the CPU and the heatsink is zero, we can solve for the input power $Q_{cpu}$ as follows:
+
+\begin{equation}
+    \label{steady-state}
+    Q_{cpu} = \frac{T_{cpu}-T_{amb}}{R_{cpu} + R_{sink}}
+\end{equation}
+
+\begin{table*}[ht!]
+\centering
+\begin{tabular}{ |c|c|c| }
+ \hline
+ \multicolumn{3}{|c|}{Workloads} \\
+ \hline
+    Workload&Bottleneck&Description\\
+ \hline
+        sha & CPU compute & NIST secure hash algorithm. \\
+        matrix1 & CPU and L1 cache & Matrix multiplication. (10 $\times$ 10 $\times$ 10) \\
+        disparity & CPU, L1, and L2 cache & Calculates disparity between two images. \\
+        mser & L3 cache and DRAM bandwidth & Computer vision blob detection algorithm. \\
+        bandwidth & DRAM bandwidth & Memory bandiwdth stress test. \\
+        clpeak & GPU compute & Single-precision compute stress test. \\
+        rknn\_benchmark & NPU compute & YOLOv5 object detection. \\
+ \hline
+\end{tabular}
+\caption{Workloads used for power and performance testing.}
+\label{tab:bench-table}
+\end{table*}
+
+
+There is a significant limitation to fitting power draw without a grounded power measurement.
+Calculating power draw from the steady state temperature relies on calibrated hardware constants, but the calibration step requires a power draw in order to simulate schedules.
+The thermal model itself is scale invariant with respect to power and thermal resistance.
+This means the thermal simulations can produce accurate temperatures while overestimating power usage and underestimating thermal resistance (the converse also applies).
+This is not technically an issue for thermal modeling; however, it does impact the scale of the estimated power.
+This could be circumvented with a single power measurement to ground the calibration process, using either board data or a smart plug.
+For the purposes of this paper, we ground our power data based on community measurements of idle power consumption~\cite{orangepi5-power-draw}.
+
+%-------------------------------------------------------------------------------
+\section{Temperature Aware Scheduling}
+%-------------------------------------------------------------------------------
+
+We empirically motivate how scheduling decisions can be used to manage heat generation on-chip.
+We demonstrate the efficacy of selectively reducing task frequency and coordinating cool-down times across processor cores as powerful thermal management techniques.
+All experiments are performed on the Orange PI 5, an embedded SoC housing the Rockchip RK3588S processor, which comes with 8 cores (4 A76s capable of 2.30GHz and 4 A55s capable of 1.80GHz), an ARM Mali-G610 MP4 GPU, and a proprietary Rockchip NPU.
+
+\subsection{Task Power Consumption}
+
+In order to account for the heat generation of tasks, we need a measure of each task's thermal power.
+As demonstrated in \S\ref{section-thermal}, there is a strong duality between electrical power and thermal power --- therefore one of the most straightforward methods to reduce heat generation lies in reducing task frequency.
+We measure the relationship between clock frequency, tail latency, and thermal power over multiple workloads to illuminate the tradeoff between performance and temperature generation.
+The workloads seen in Table~\ref{tab:bench-table} are chosen to stress different hardware modules to demonstrate the workload dependent effects of underclocking.
+
+As seen in Figure~\ref{fig:freq-power}, thermal power scales with frequency.
+Power in this benchmark is calculated through the steady state method described in \S\ref{section-thermal}.
+The three CPU benchmarks \texttt{sha}, \texttt{mser}, and \texttt{bandwidth} all exhibit similar power draw as the core frequency clocks up.
+The expectation for power scaling in CMOS chips is $P \propto V^2 \times f$, where clocking a core up or down changes both the input voltage and frequency.
+The frequency-voltage pairs each core operates at are called Operating Performance Points (OPPs).
+For the evaluated processor (Rockchip RK3588S), the expected power scaling given by the CPU OPPs is roughly quadratic, which matches the results in figure~\ref{fig:freq-power}.
+The thermal power of the on-chip GPU and NPU is also quite substantial, suggesting that package temperature could become an issue quite quickly during accelerator usage.
+
+\begin{figure}[t!]
+    \centering
+    \includegraphics[width=0.8\columnwidth]{./freq-power.png}
+    \caption{The thermal power of each workload as frequency changes. \texttt{clpeak} and \texttt{rknn\_benchmark} are GPU and NPU workloads, respectively, reflected in the separate frequency domain and high power draw.}
+    \label{fig:freq-power}
+\end{figure}
+
+\begin{figure}[t!]
+    \centering
+    \includegraphics[width=0.8\columnwidth]{./freq-slowdown.png}
+    \caption{The 99th percentile latency slowdown as frequency changes. Slowdown is computed relative to performance at the maximum frequency 2.30GHz. DRAM heavy workloads experience significantly less slowdown than CPU compute and cache heavy workloads at low frequencies.}
+    \label{fig:freq-slowdown}
+\end{figure}
+
+We also measure the normalized tail latency of task execution as frequency is varied Figure~\ref{fig:freq-slowdown}.
+Slowdown is computed relative to the highest operating frequency (2.30GHz).
+All tasks see a degradation in performance at low clock speeds, however the degree of slowdown varies by workload: CPU compute and cache heavy workloads (\texttt{sha}, \texttt{disparity}, and \texttt{matrix1}) all face heavy performance penalties, while memory heavy workloads (\texttt{mser} and \texttt{bandwidth}) sustain much of their performance.
+
+These benchmarks show that the final few frequency steps generate significantly more heat while delivering very marginal performance improvements.
+Even memory bandwidth heavy workloads that benefit the least from clock speed increases face the same thermal power penalties at the top end of the frequency domain.
+
+\subsection{Race to Sleep vs Intermittent Sleep}
+
+It is also possible to influence temperature on chip without changing the power draw of tasks.
+We demonstrate that through organizing the idle slack between task executions, we can manage a tradeoff between peak and average chip temperature.
+
+We measure temperature over the execution of a simple task set, each core has 5 tasks with an execution time of 1 second and a period of 10 seconds.
+The tasks are run until the chip reaches a steady state temperature between periods.
+Despite maintaining the same utilization of 50\%, by adjusting task schedules the mean and peak temperature vary.
+
+In Figure~\ref{fig:sched-burst} we present a burst schedule, where tasks are executed as soon as the core has availability.
+This approach is commonly referred to as \textit{race to sleep}, defined by large temperature swings and high peak temperatures.
+An alternate approach is to spread the idle time between task executions, offering more frequent, shorter cooling periods, Figure~\ref{fig:sched-spaced}.
+Intuitively, this approach reduces the span between maximum and average temperature, but there is an unexpected tradeoff where the average temperature increases by 2\textdegree{}C compared to the burst schedule.
+
+Despite running at the same utilization and therefore producing the same total thermal power, different schedules result in different average temperatures.
+This phenomenon is due to the heatsink's nonlinear response to power at different timescales.
+A long cooling break allows the heatsink to discharge a measureable amount of stored heat, so when load is added back onto the system, the heatsink can more effectively draw heat off the CPU, keeping the system running cool.
+At shorter timescales, the heatsink does not have time to significantly change in temperature; therefore, it just responds to the time-averaged thermal power of the task.
+
+\begin{figure}[t!]
+    \centering
+    \includegraphics[width=0.8\columnwidth]{./microbench-burst.png}
+    \caption{All tasks are scheduled as soon as space is available on the core (EDF-style). Bursts of executions cause large temperature swings, but the long cooling periods bring down average temperature.\protect\footnotemark[1]}
+    \label{fig:sched-burst}
+\end{figure}
+
+\begin{figure}[t!]
+    \centering
+    \includegraphics[width=0.8\columnwidth]{./microbench-spaced.png}
+    \caption{Idle time is dispersed between task executions, reducing peak temperature at the expense of a higher average temperature.\protect\footnotemark[1]}
+    \label{fig:sched-spaced}
+\end{figure}
+
+\footnotetext[1]{The plotted temperatures are exponential moving averages of raw sensor data, which is only accurate to 1.5\textdegree{}C granularity.}
+
+\subsection{Optimizing For Temperature}
+
+We have demonstrated two promising thermal management strategies that can be leveraged during scheduling: frequency reduction and long cooling times.
+
+Frequency reduction is especially powerful, as lowering thermal power can substantially cut steady state temperatures.
+Clocking down also comes with the added benefit of reducing power draw, which is especially important within an embedded domain.
+However, reducing clock speed is mechanically identical to existing throttling mechanisms --- which as discussed, can harm system responsiveness and lengthen thermal stresses.
+We instead argue that reducing frequency should be used as a proactive measure, sidestepping the need for emergency throttling.
+A proactive thermal management strategy can allocate thermal headroom to latency sensitive tasks.
+As seen in Figure~\ref{fig:freq-slowdown}, many tasks can tolerate a reduction in clock speed without experiencing excessive slowdown.
+To practically be used in a real-time scheduler, a task may be given multiple Worst Case Execution Times (WCET) corresponding to different operating frequencies.
+The scheduler can then consider whether a task can meet it's deadline given the current slack in the system and the core's operating frequency.
+
+Managing the length of cooling times offers another avenue to thermal management.
+By selectively placing idle time, the scheduler can control the balance between high peak temperatures and average system heat.
+This mechanism can then be used as well to create thermal headroom for latency sensitive tasks.
+
+In general, an optimal thermal scheduler should strive to reduce average system temperature without sacrificing the responsiveness of the system.
+The thermal management techniques we outline can effectively regulate heat but can also negatively impact responsiveness if not applied carefully.
+Moreover, the optimal methodology for applying these mechanisms in tandem is not clear: for example reducing task frequency may also reduce the idle slack in the system, which could otherwise cool the chip before a latency sensitive task arrives.
+These concerns could be addressed by a scheduling algorithm that uses our thermal model to explore the impact of different viable schedules.
+A schedule can be predetermined by considering the hyperperiod for a task set and enumerating the viable schedules, varying task frequencies and idle placements.
+For each schedule, a simulation can be performed over multiple hyperperiod lengths to get the steady state average temperature.
+Additionally, the simulation can expose points where thermal stresses cause slowdown for target latency sensitive tasks.
+We leave the implementation and evaluation of such a scheduler as future work, but we posit that a temperature aware scheduler could both reduce average chip heat and improve responsiveness for target latency sensitive tasks.
+
+\section{Conclusion}
+
+We show that thermal management techniques beyond simple emergency breaks can effectively reduce thermal stress.
+Thermal stress on an embedded SoC is effectively predicted through the use of a thermal model, demonstrating the dominant role of heatsink temperature in chip cooling.
+Insights gained from the thermal model motivate practical scheduling strategies that can proactively generate thermal headroom.
+
+A promising direction for this work is in thermal management for GPU clusters in datacenters.
+The cooling problem created by the rise of AI workloads can be explored from the scheduling perspective as well.
+Large LLM inferences are particularly suitable for scheduling optimizations as execution lengths commonly exceed multiple seconds, which mirrors the timescale of thermal power flow on chips.
+
+%-------------------------------------------------------------------------------
+\bibliographystyle{plain}
+\bibliography{references}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\end{document}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%%  LocalWords:  endnotes includegraphics fread ptr nobj noindent
+%%  LocalWords:  pdflatex acks
+
